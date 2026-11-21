@@ -55,9 +55,65 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 # ---------------------------------------------------------------------------
-# CLAP plugin: five saturation models, one X11/Cairo editor.
+# CLAP plugin: five saturation models, one cairo editor (X11 on Linux, Cocoa
+# on macOS).
 # ---------------------------------------------------------------------------
-if(SUITE_X11)
+set(PATINA_RESOURCE_FILES
+  "${CMAKE_SOURCE_DIR}/assets/fonts/Jost-ExtraBold.ttf"
+  "${CMAKE_SOURCE_DIR}/assets/fonts/OFL.txt")
+
+if(APPLE)
+enable_language(OBJCXX)
+add_library(patina MODULE
+  src/clap/patina_clap.cpp
+  src/ui/panel.cpp
+  src/ui/cocoa_view.mm)
+target_include_directories(patina PRIVATE
+  "${CMAKE_SOURCE_DIR}/src"
+  "${CMAKE_SOURCE_DIR}/third_party/clap/include"
+  ${CAIRO_INCLUDE_DIRS})
+target_compile_definitions(patina PRIVATE SUITE_MACOS_COCOA=1)
+target_compile_options(patina PRIVATE -fobjc-arc)
+target_link_libraries(patina PRIVATE
+  PkgConfig::CAIRO PkgConfig::FREETYPE
+  "-framework Cocoa" "-framework CoreGraphics" "-framework QuartzCore"
+  Threads::Threads ${CMAKE_DL_LIBS})
+target_compile_features(patina PRIVATE cxx_std_17)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  target_compile_options(patina PRIVATE -Wall -Wextra -fvisibility=hidden)
+endif()
+set_target_properties(patina PROPERTIES
+  PREFIX ""
+  OUTPUT_NAME "Patina"
+  SUFFIX ".dylib"
+  LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/macos")
+
+set(PATINA_CLAP_BUNDLE "${CMAKE_BINARY_DIR}/clap/Patina.clap")
+find_program(DYLIBBUNDLER dylibbundler)
+add_custom_target(patina_bundle ALL
+  COMMAND ${CMAKE_COMMAND} -E remove_directory "${PATINA_CLAP_BUNDLE}"
+  COMMAND ${CMAKE_COMMAND} -E make_directory
+          "${PATINA_CLAP_BUNDLE}/Contents/MacOS"
+  COMMAND ${CMAKE_COMMAND} -E copy
+          "$<TARGET_FILE:patina>"
+          "${PATINA_CLAP_BUNDLE}/Contents/MacOS/Patina"
+  COMMAND ${CMAKE_COMMAND} -E copy
+          "${CMAKE_SOURCE_DIR}/packaging/macos/Info.plist"
+          "${PATINA_CLAP_BUNDLE}/Contents/Info.plist"
+  COMMAND ${CMAKE_COMMAND} -E make_directory
+          "${PATINA_CLAP_BUNDLE}/Contents/Resources/Patina.resources"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different ${PATINA_RESOURCE_FILES}
+          "${PATINA_CLAP_BUNDLE}/Contents/Resources/Patina.resources/"
+  DEPENDS patina ${PATINA_RESOURCE_FILES})
+if(DYLIBBUNDLER)
+  add_custom_command(TARGET patina_bundle POST_BUILD
+    COMMAND "${DYLIBBUNDLER}" -od -b
+            -x "${PATINA_CLAP_BUNDLE}/Contents/MacOS/Patina"
+            -d "${PATINA_CLAP_BUNDLE}/Contents/Frameworks"
+            -p "@loader_path/../Frameworks")
+endif()
+install(DIRECTORY "${PATINA_CLAP_BUNDLE}" DESTINATION "${CLAP_DIR}")
+elseif(SUITE_X11)
 add_library(patina MODULE
   src/clap/patina_clap.cpp
   src/ui/panel.cpp)
@@ -77,10 +133,6 @@ set_target_properties(patina PROPERTIES
   SUFFIX ".clap"
   LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/clap")
 
-set(PATINA_RESOURCE_FILES
-  "${CMAKE_SOURCE_DIR}/assets/fonts/Jost-ExtraBold.ttf"
-  "${CMAKE_SOURCE_DIR}/assets/fonts/OFL.txt")
-
 add_custom_target(patina_bundle ALL
   COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/clap/Patina.resources"
   COMMAND ${CMAKE_COMMAND} -E copy_if_different ${PATINA_RESOURCE_FILES}
@@ -90,7 +142,7 @@ add_custom_target(patina_bundle ALL
 install(TARGETS patina LIBRARY DESTINATION "${CLAP_DIR}")
 install(FILES ${PATINA_RESOURCE_FILES}
         DESTINATION "${CLAP_DIR}/Patina.resources")
-endif()  # SUITE_X11
+endif()  # APPLE / SUITE_X11
 
 # Release tarballs: CLAP, LV2, and a combined Linux bundle.
 if(SUITE_X11)
