@@ -4,7 +4,7 @@
 
 namespace patina {
 constexpr int kVersionMajor = 0;
-constexpr int kVersionMinor = 6;
-constexpr int kVersionMicro = 0;
-constexpr const char* kVersion = "0.7.1";
+constexpr int kVersionMinor = 7;
+constexpr int kVersionMicro = 2;
+constexpr const char* kVersion = "0.7.2";
 } // namespace patina
